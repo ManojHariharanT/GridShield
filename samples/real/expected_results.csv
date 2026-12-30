@@ -1,0 +1,11 @@
+Consumer,Actual_Label,Model_Score,Expected_Result,Threshold
+normal_consumer_1,normal,0.32742292,Not Flagged,0.6050083041191101
+normal_consumer_2,normal,0.3088818,Not Flagged,0.6050083041191101
+normal_consumer_3,normal,0.29909328,Not Flagged,0.6050083041191101
+normal_consumer_4,normal,0.58090705,Not Flagged,0.6050083041191101
+normal_consumer_5,normal,0.39213762,Not Flagged,0.6050083041191101
+theft_consumer_1,theft,0.46729735,Not Flagged,0.6050083041191101
+theft_consumer_2,theft,0.76488566,Flagged,0.6050083041191101
+theft_consumer_3,theft,0.45008788,Not Flagged,0.6050083041191101
+theft_consumer_4,theft,0.42377827,Not Flagged,0.6050083041191101
+theft_consumer_5,theft,0.73778456,Flagged,0.6050083041191101

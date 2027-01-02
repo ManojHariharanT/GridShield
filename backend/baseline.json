@@ -1,0 +1,81 @@
+{
+  "dataset": "SGCC",
+  "consumers": 42372,
+  "train": 27117,
+  "validation": 6780,
+  "test": 8475,
+  "metrics": {
+    "Accuracy": "85.70%",
+    "Precision": "26.10%",
+    "Recall": "36.93%",
+    "F1": "0.3058",
+    "ROC-AUC": "0.7287",
+    "Average precision": "0.2397",
+    "False positive rate": "9.75%",
+    "Matthews correlation": "0.2330"
+  },
+  "matrix": [
+    6996,
+    756,
+    456,
+    267
+  ],
+  "comparison": [
+    [
+      "Logistic Regression",
+      0.2702,
+      0.7137,
+      0.2375,
+      0.2794
+    ],
+    [
+      "Statistics + Trees",
+      0.3077,
+      0.7256,
+      0.2388,
+      0.3734
+    ],
+    [
+      "Mean Pooling",
+      0.2163,
+      0.6342,
+      0.167,
+      0.2172
+    ],
+    [
+      "Attention Network",
+      0.2331,
+      0.6599,
+      0.1905,
+      0.2296
+    ],
+    [
+      "Context + Trees",
+      0.2614,
+      0.6986,
+      0.21,
+      0.2739
+    ],
+    [
+      "Weighted Hybrid",
+      0.3201,
+      0.746,
+      0.2764,
+      0.3181
+    ],
+    [
+      "SMOTE Hybrid",
+      0.3202,
+      0.7238,
+      0.257,
+      0.3527
+    ],
+    [
+      "Full Hybrid",
+      0.3058,
+      0.7287,
+      0.2397,
+      0.3693
+    ]
+  ]
+}

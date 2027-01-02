@@ -1,0 +1,46 @@
+{
+  "version": "V1",
+  "threshold": 0.6050083041191101,
+  "format": "H5",
+  "features": [
+    "mean",
+    "std",
+    "min",
+    "max",
+    "skewness",
+    "kurtosis",
+    "cv",
+    "rolling_7d_var_mean",
+    "peak_offpeak_ratio",
+    "zero_days_ratio",
+    "missing_ratio"
+  ],
+  "metrics": {
+    "Accuracy": "85.70%",
+    "Precision": "26.10%",
+    "Recall": "36.93%",
+    "F1": "0.3058",
+    "ROC-AUC": "0.7287",
+    "Average precision": "0.2397",
+    "False positive rate": "9.75%",
+    "Matthews correlation": "0.2330"
+  },
+  "training": {
+    "units": [
+      64,
+      32
+    ],
+    "embedding": 64,
+    "balancing": "SMOTE-Tomek",
+    "seed": 42,
+    "max_estimators": 600,
+    "early_stopping": 30,
+    "selected_trees": 26
+  },
+  "files": {
+    "bilstm_best.keras": "2264b608982d4a4ec11e1456b40435f033a9ba46f3d9658fc9036f7d40c9d750",
+    "GridShield_BiLSTM.h5": "048cb8057e3f6cff145bf29ee4c25d2436e9770ab52177a154c375aafb71f1a6",
+    "inference_config.json": "b6b79fe087a3cb310baf2b2fc733dddb52f6fb435f46d970f0e8f6ee284e1a62",
+    "xgb_hybrid.json": "caf1cf623ce6626f0165bc6f4c5d433291bcc6ca1d5b7c84a9cf554bccecbe31"
+  }
+}

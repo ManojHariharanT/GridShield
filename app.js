@@ -1,66 +1,88 @@
-'use strict';
-const $=id=>document.getElementById(id), fmt=(v,n=3)=>Number(v).toFixed(n), pct=v=>fmt(v*100,1)+'%';
-let config=null, baseline=null, readings=null, busy=false;
-const labels={'Bi-LSTM temporal embedding':'Historical usage patterns',mean:'Average daily usage',std:'Variation in daily usage',min:'Lowest daily usage',max:'Highest daily usage',skewness:'Usage distribution',kurtosis:'Unusual usage extremes',cv:'Relative usage variability',rolling_7d_var_mean:'Short-term usage changes',peak_offpeak_ratio:'High versus low usage days',zero_days_ratio:'Days with zero usage (after cleaning)',missing_ratio:'Missing readings'};
-const label=k=>labels[k]||k.replaceAll('_',' ');
-function element(tag,cls,txt){let e=document.createElement(tag);e.className=cls;if(txt!==undefined)e.textContent=txt;return e;}
-async function api(path,payload){let r=await fetch(path,payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j;}
-function setBusy(v){busy=v;
- document.querySelectorAll('[data-demo]').forEach(b=>b.disabled=v||!config?.ready);
- for(const id of ['file','readings','days','factor','reset']) $(id).disabled=v;
- $('predict').disabled=v||!config?.ready;$('simulate').disabled=v||!baseline;$('export').disabled=v||!baseline;}
-function msg(s){$('message').textContent=s;}
-function render(r){
- $('meter').textContent=r.consumer_id;$('decision').textContent=r.flagged?'Review recommended':'No alert';$('result').dataset.mode=r.flagged?'flagged':'normal';$('meaning').textContent=r.flagged?'This pattern may indicate electricity theft. Check for missing readings or meter faults before drawing conclusions.':'Usage looks routine to the model. It can still miss theft, so follow up on other warning signs.';$('next-step').textContent=r.flagged?'Review the original readings and verify the meter records. Arrange an inspection if warranted.':'Continue routine monitoring. Review any independent evidence of unusual activity.';$('observations').textContent=`Observed days: ${r.observed_days} / ${r.timesteps}`;
- $('score').textContent=pct(r.score);$('scorebar').style.width=pct(r.score);$('threshold').textContent='Flagging limit: '+pct(r.threshold);
- let a=r.attributions[0];$('driver').textContent=label(a.name);$('driver-val').textContent=a.shap>=0?'Increased the model score':'Decreased the model score'; $('latency').textContent=r.latency_ms+' ms';$('trees').textContent='Trees used: '+r.trees;$('integrity').textContent='SHAP additivity residual: '+r.additivity_error.toExponential(2);
- $('margin').textContent=`Baseline ${fmt(r.base_margin)} → output ${fmt(r.margin)} log-odds. Red increases score; green decreases score.`;
- let curr=r.base_margin;let steps=r.attributions.map(a=>{let from=curr;curr+=a.shap;return {...a,from,to:curr}});let lo=Math.min(r.base_margin,...steps.map(s=>Math.min(s.from,s.to))),hi=Math.max(r.base_margin,...steps.map(s=>Math.max(s.from,s.to)));let span=Math.max(hi-lo,1e-9);let wf=$('waterfall');wf.replaceChildren();
- for(let a of steps){let row=element('div','chart-row');let h=element('div','chart-label');h.append(element('span','font-semibold text-charcoal',label(a.name)),element('span','font-mono font-bold '+(a.shap>=0?'text-red-600':'text-mint-dark'),(a.shap>=0?'+':'')+fmt(a.shap)));let track=element('div','chart-track');let bar=element('div','chart-bar '+(a.shap>=0?'positive':''));bar.style.left=100*(Math.min(a.from,a.to)-lo)/span+'%';bar.style.width=100*Math.abs(a.shap)/span+'%';track.append(bar);row.append(h,track);wf.append(row);}
- let rank=$('ranking');rank.replaceChildren();let rr=r.global_rank||[];$('global-note').textContent=rr.length?`Mean absolute grouped TreeSHAP, ${r.global_n} held-out consumers (log-odds).`:'Global explanation not exported; local explanation is still available.';let max=Math.max(1e-9,...rr.map(a=>a.value));for(let a of rr){let row=element('div','chart-row');let h=element('div','chart-label');h.append(element('span','text-charcoal',label(a.name)),element('span','font-mono',fmt(a.value)));let track=element('div','chart-track');let bar=element('div','chart-bar global');bar.style.width=100*a.value/max+'%';track.append(bar);row.append(h,track);rank.append(row);}
- $('narrative').textContent=`${label(a.name)} had the largest influence on this result, ${a.shap>=0?'raising':'lowering'} the model score. These are statistical patterns, not proof of a physical meter fault or theft.`;
- $('reasons').replaceChildren();for(let x of r.attributions.filter(x=>Math.abs(x.shap)>1e-9).slice(0,5)){let row=element('div','reason '+(x.shap>0?'positive':''));row.append(element('strong','',label(x.name)),element('p','',x.shap>0?'This factor increased the suspicion score.':'This factor decreased the suspicion score.'));$('reasons').append(row);}
- $('features').replaceChildren();for(let [k,v] of Object.entries(r.features)){let row=element('div','feature-row');row.append(element('span','text-muted-gray',label(k)),element('span','font-mono font-semibold',fmt(v)));$('features').append(row);}
+import {$,icon,esc,state as s,write,admin,button,tool,api,toast,fail,on,go,clearCharts,show,tag,link} from './ui.js'
+import {overview,analysis,detail,trends,simulation,explanations} from './energy.js'
+import {records,cases,reports,settings,users,about,help,performancePage} from './office.js'
+const nav=[
+['Workspace','overview','Overview','layout-dashboard',overview],
+['Workspace','analysis','Consumer Analysis','scan-line',analysis,'write'],
+['Workspace','records','Consumer Records','users-round',records],
+['Workspace','queue','Investigation Queue','clipboard-list',cases],
+['Analytics','trends','Consumption Trends','chart-no-axes-combined',trends],
+['Analytics','simulation','Usage Simulator','sliders-horizontal',simulation,'write'],
+['Analytics','explanations','AI Explanations','brain-circuit',explanations],
+['Analytics','performance','Model Performance','chart-column-big',performancePage],
+['Management','reports','Reports','files',reports],
+['Management','users','User Management','user-round-cog',users,'admin'],
+['Management','settings','Settings','settings',settings],
+['Information','about','About Project','info',about],
+['Information','help','Help and Documentation','circle-help',help]]
+const brand=`<div class="brand"><img src="/assets/mark.svg" alt=""><span>GridShield<small>Intelligent Energy Monitoring</small></span></div>`
+function theme(){document.documentElement.dataset.theme=localStorage.theme==='dark'?'dark':'light'}
+function toggle(){localStorage.theme=localStorage.theme==='dark'?'light':'dark';theme();$('theme').innerHTML=icon(localStorage.theme==='dark'?'sun':'moon');s.draws.forEach(c=>c.recolor?.())}
+const themeButton=()=>tool(localStorage.theme==='dark'?'sun':'moon','Toggle theme','id="theme"')
+function login(setup){
+ const field=(name,label,type,i,attr='')=>`<label>${label}<span class="field">${icon(i)}<input name="${name}" type="${type}" placeholder="${label}" required ${attr}>${type==='password'?tool('eye','Show password','id="eye"'):''}</span></label>`
+ $('root').innerHTML=`<div class="login"><div class="scene">${brand}<h1>A clearer view<br>of <span>energy use.</span></h1><p>Monitor electricity consumption, spot unusual patterns and prioritise meter inspections.</p><div class="version">GridShield &nbsp; / &nbsp; Version 2.0</div></div><div class="auth">${themeButton()}<form id="auth" class="stack"><div class="mobile">${brand}</div><div><span class="tile">${icon(setup?'shield-check':'lock-keyhole','large')}</span><h1>${setup?'Set up GridShield':'Welcome back'}</h1><p>${setup?'Create the first administrator for this local workspace.':'Sign in to your energy monitoring workspace.'}</p></div>
+ ${setup?field('code','Setup code from the server window','text','shield-check','autocomplete="off"'):''}
+ ${field('username',setup?'Username':'Email or username','text','user-round','autocomplete="username"')}
+ ${setup?field('email','Email','email','mail'):''}
+ ${field('password',setup?'Password (12 characters or more)':'Password','password','lock-keyhole',setup?'minlength="12" autocomplete="new-password"':'autocomplete="current-password"')}
+ ${setup?'':`<div class="between"><label class="check"><input name="remember" type="checkbox"> Remember me</label><button class="link" type="button" id="recover">Forgot password?</button></div><p id="recovery" class="inset" hidden>Ask an administrator to reset your password under User Management. The local owner can also use the recovery command in START_HERE.md.</p>`}
+ <div class="message bad" id="error" role="alert" hidden></div>
+ <button>${setup?'Create administrator':'Sign in'}${icon('arrow-right')}</button><small class="center">${icon('shield-check')} &nbsp; Local workspace · Authorised access only</small></form></div></div>`
+ $('theme').onclick=toggle;on('recover',()=>{$('recovery').hidden=!$('recovery').hidden})
+ const f=$('auth');$('eye').onclick=()=>{let x=f.elements.password;let hide=x.type==='text';x.type=hide?'password':'text';$('eye').innerHTML=icon(hide?'eye':'eye-off');$('eye').setAttribute('aria-label',hide?'Show password':'Hide password')}
+ f.onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{let r=await api('/api/'+(setup?'setup':'login'),Object.fromEntries(new FormData(f)));s.csrf=r.csrf;s.user=r.user;await render()}catch(err){fail(err)}finally{e.submitter.disabled=false}}
 }
-// CSV parser supports quoted fields, escaped quotes and CRLF. Backend validates original CSV separately.
-function parseCSV(text){let rows=[],row=[],field='',q=false;for(let i=0;i<text.length;i++){let c=text[i];if(c==='"'){if(q&&text[i+1]==='"'){field+='"';i++;}else q=!q;}else if(c===','&&!q){row.push(field);field='';}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);rows.push(row);row=[];field='';}else field+=c;}if(field||row.length){row.push(field);rows.push(row);}if(q)throw Error('Unclosed CSV quote');return rows.filter(r=>r.some(x=>x!==''));}
-function clearReport(){
- baseline=null; readings=null; $('analysis').hidden=true; msg(''); setBusy(false);
+const avatar=()=>`<div class="avatar">${esc(s.user.username.slice(0,2).toUpperCase())}</div>`
+function shell(page,items){
+ const [group,id,title]=page
+ document.title=title+' · GridShield'
+ document.body.classList.remove('open')
+ document.body.classList.toggle('mini',localStorage.mini==='yes')
+ $('root').innerHTML=`<button class="screen" aria-label="Dismiss navigation" data-menu></button><aside>${brand}<nav>${items.map(([g,k,t,i],n)=>`${items[n-1]?.[0]!==g?`<div class="group">${g}</div>`:''}<a href="#${k}" title="${t}" aria-label="${t}" ${k===id?'aria-current="page" class="active"':''}>${icon(i)}<span>${t}</span></a>`).join('')}</nav><div class="foot"><div class="row nowrap tight"><a href="#settings" title="Settings">${avatar()}<span class="cut">${esc(s.user.username)}<small class="cut">${s.user.role}</small></span></a>${tool('log-out','Sign out','data-logout')}</div><div class="between version"><span>GridShield v2.0</span><a href="#settings" aria-label="Settings">${icon('settings')}</a></div></div></aside>
+ <div class="shell"><header>${tool('panel-left','Toggle navigation','data-menu')}<div class="crumb"><span class="sub">${group}</span>${icon('chevron-right')}<b class="cut">${title}</b></div>
+ <form class="searchbox" id="global">${icon('search')}<input aria-label="Search consumers" type="search" placeholder="Search consumers…" maxlength="120"></form>
+ <div class="mobile">${tool('search','Find consumer','id="find"')}</div>${tag(s.health.ready?'Model online':'Model offline',s.health.ready?'good':'bad')}
+ <button class="ghost bell" id="bell" aria-label="Notifications">${icon('bell')}<i class="dot" hidden></i></button>${themeButton()}
+ <button class="ghost profile" id="profile" aria-label="Profile menu">${avatar()}${icon('chevron-down')}</button><div id="popup" class="popup card stack" hidden></div></header>
+ <main id="main" class="stack loose"><div class="skeleton">Loading ${title}…</div></main></div>`
+ $('theme').onclick=()=>{toggle();if($('mode'))$('mode').value=localStorage.theme}
+ $('global').onsubmit=e=>{e.preventDefault();s.search=e.target.querySelector('input').value.trim();go('records')}
+ on('find',()=>{s.search='';go('records')})
+ function popup(key,html){let p=$('popup');p.hidden=!p.hidden&&p.dataset.key===key;p.dataset.key=key;p.innerHTML=html}
+ $('profile').onclick=()=>popup('profile',`<b>${esc(s.user.username)} · ${s.user.role}</b>${link('settings','My preferences','settings','plain')}${button('log-out','Sign out','data-logout','alt')}`)
+ $('bell').onclick=()=>popup('bell',`<b>${s.source==='demo'?'Demonstration':'Uploaded records'}</b><p>${s.records.filter(x=>x.flagged&&!x.status).length} alerts without a case · ${s.records.filter(x=>x.status&&x.status!=='Closed').length} open investigations</p>${link('queue','Review queue','clipboard-list','plain')}`)
 }
-async function analyse(sample){
- if(busy||!config?.ready)return;
- clearReport();setBusy(true);msg('Checking electricity usage…');
+let generation=0
+async function render(){
+ if(!s.user)return
+ $('notice').hidden=true
+ const current=++generation
+ const items=nav.filter(x=>!x[5]||(x[5]==='write'?write():admin()))
+ const key=location.hash.slice(1)
+ const page=items.find(x=>x[1]===key)||items[0];s.page=page[1];clearCharts();$('modal').close();shell(page,items);window.scrollTo(0,0)
  try{
-  let payload,raw;
-  if(sample||$('file').files.length){
-   let file=$('file').files[0];
-   if(file?.size>1800000&&!sample)throw Error('Upload one consumer row.');
-   if(sample){$('file').value='';$('readings').value='';}
-   let csv=sample?(await api('/demo/'+sample)).csv:await file.text();
-   payload={csv};
-   let rows=parseCSV(csv.replace(/^\uFEFF/,''));
-   if(rows.length!==2)throw Error('CSV must contain a header and one consumer row.');
-   raw=config.date_columns.map(d=>rows[1][rows[0].indexOf(d)]);
-  }else{
-   if(!$('readings').value.trim())throw Error('Choose a sample or upload a CSV first.');
-   raw=JSON.parse($('readings').value);payload={readings:raw};
-  }
-  const result=await api('/api/predict',payload);
-  readings=raw.map(v=>v===null||['','nan','na','null'].includes(String(v).trim().toLowerCase())?null:Number(v));
-  render(result);baseline=result;
-  $('truth').hidden=!sample;
-  $('truth').textContent=sample?('Known label: '+(sample==='normal'?'normal':'theft')+' · '+(result.flagged===(sample!=='normal')?'Matches label':'Does not match label')):'';
-  $('simulation').textContent='—';$('analysis').hidden=false;
-  msg('Analysis completed.');$('result').scrollIntoView({block:'nearest'});
- }catch(e){baseline=null;msg(e.message);}finally{setBusy(false);}
+ const [h,d]=await Promise.all([api('/api/health'),api('/api/dashboard?source='+s.source)])
+ if(current!==generation)return
+ s.health=h;s.records=d.records;s.dashboard=d;document.querySelector('.bell i').hidden=!d.records.some(x=>x.flagged&&!x.status||x.status&&x.status!=='Closed')
+ await page[4]()
+ }catch(e){show('');fail(e)}
 }
-document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>analyse(b.dataset.demo));
-$('predict').onclick=()=>analyse();
-$('file').onchange=()=>{$('readings').value='';clearReport();};
-$('readings').oninput=()=>{$('file').value='';clearReport();};
-for(const id of ['factor','days']) $(id).addEventListener('input',()=>{$('simulation').textContent='—';});
-$('factor').addEventListener('input',()=>{$('factor-label').textContent=fmt($('factor').value,2)+'×';});
-$('simulate').addEventListener('click',async()=>{if(busy||!baseline)return;let n=Number($('days').value),factor=Number($('factor').value);if(!Number.isInteger(n)||n<1||n>readings.length){msg('Select a valid number of days.');return;}setBusy(true);try{let changed=readings.map((v,i)=>v!==null&&i>=readings.length-n?v*factor:v);let r=await api('/api/predict',{consumer_id:baseline.consumer_id,readings:changed});$('simulation').textContent=`${pct(r.score)} (${fmt((r.score-baseline.score)*100,1)} percentage points)`;msg('Simulation completed; original prediction unchanged.');}catch(e){msg(e.message);}finally{setBusy(false);}});
-$('reset').addEventListener('click',()=>{$('factor').value=1;$('factor-label').textContent='1.00×';$('days').value=Math.min(30,config?.timesteps||30);$('simulation').textContent='—';});
-$('export').addEventListener('click',()=>{if(!baseline)return;let url=URL.createObjectURL(new Blob([JSON.stringify(baseline,null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='gridshield_prediction.json';a.click();URL.revokeObjectURL(url);});
-(async()=>{try{config=await api('/api/health');$('connection').textContent=config.ready?'System ready':'Model not loaded';msg(config.message||'');if(config.ready){$('input-help').textContent=`Expected ${config.timesteps} daily readings, in training date order. CSV date columns must match exactly.`;$('template').classList.remove('hidden');$('days').max=config.timesteps;$('days').value=Math.min(30,config.timesteps);}}catch(e){$('connection').textContent='Backend unavailable';msg(e.message);}setBusy(false);})();
+s.render=render
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('button,a')
+ if($('popup')&&!e.target.closest('#popup,#profile,#bell'))$('popup').hidden=true
+ if(!t)return
+ try{
+ if(t.hasAttribute('data-menu')){if(innerWidth<=1000)document.body.classList.toggle('open');else localStorage.mini=document.body.classList.toggle('mini')?'yes':'no'}
+ if(t.matches('a[href^="#"]')&&!t.closest('nav')&&t.hash===location.hash)await render()
+ if(t.closest('nav')){document.body.classList.remove('open');if(t.hash===location.hash)await render()}
+ if(t.hasAttribute('data-logout')){await api('/api/logout',{});history.replaceState(null,'',location.pathname);location.reload()}
+ if(t.dataset.record){s.selected=await api('/api/analyses/'+t.dataset.record);clearCharts();detail(s.selected);window.scrollTo(0,0)}
+ }catch(e){fail(e)}
+})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('open');if($('popup'))$('popup').hidden=true}})
+document.addEventListener('change',e=>{if(e.target.hasAttribute('data-source')){localStorage.source=s.source=e.target.value;s.selected=null;s.recent=null;s.search='';render()}})
+window.onhashchange=render
+theme()
+try{const [auth,h]=await Promise.all([api('/api/me'),api('/api/health')]);Object.assign(s,{user:auth.user,csrf:auth.csrf,health:h});if(s.user)await render();else login(auth.setup)}catch(e){$('root').innerHTML=`<main><h2>Unable to connect</h2><p>${esc(e.message)}</p><a href="/">Retry</a></main>`}
